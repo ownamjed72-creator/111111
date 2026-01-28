@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>X-O الأسطورية | الإصدار النهائي المطور</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700&family=Chakra+Petch:wght@700&family=Permanent+Marker&family=Tajawal:wght@900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg: #050a18; --card: #111b36; 
+            --red: #ff4d4d; --green: #4dff88; --yellow: #ffd700;
+            --blue: #38bdf8; --purple: #a855f7;
+            --current-font: 'Segoe UI', sans-serif; /* الخط الافتراضي */
+        }
+        body { 
+            background: var(--bg); color: white; font-family: 'Cairo', sans-serif; 
+            display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; 
+            overflow: hidden;
+        }
+        .container { 
+            text-align: center; background: var(--card); padding: 25px; border-radius: 30px; 
+            width: 350px; position: relative; box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            border: 2px solid rgba(56, 189, 248, 0.2);
+            transition: transform 0.1s ease;
+        }
+
+        /* شريط الوقت */
+        .timer-bar-container {
+            width: 100%; height: 8px; background: #1e293b; border-radius: 10px; margin-bottom: 15px; overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        #timer-bar { width: 100%; height: 100%; background: var(--green); transition: width 0.1s linear; }
+
+        .scoreboard {
+            display: flex; justify-content: space-between; margin-bottom: 15px;
+            background: rgba(15, 23, 42, 0.6); padding: 12px; border-radius: 15px;
+        }
+        .score-val { font-size: 1.4rem; font-weight: bold; display: block; }
+        .score-label { font-size: 0.75rem; color: #94a3b8; }
+        .rank-badge { font-size: 0.85rem; color: var(--yellow); margin-bottom: 10px; font-weight: bold; display: block; }
+
+        .screen { display: none; }
+        .active { display: block; }
+        
+        .btn { 
+            width: 100%; padding: 14px; margin: 8px 0; border: none; border-radius: 12px; 
+            font-size: 1rem; font-weight: bold; cursor: pointer; transition: 0.3s;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .btn:hover { transform: translateY(-2px); filter: brightness(1.1); }
+        .btn:active { transform: scale(0.96); }
+        
+        .btn-green { background: #22c55e; color: white; }
+        .btn-purple { background: var(--purple); color: white; }
+        .btn-yellow { background: var(--yellow); color: #000; }
+        .btn-red { background: #ef4444; color: white; }
+
+        /* ستايل اختيار الخط */
+        .font-selector-box {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 10px;
+            border-radius: 15px;
+            margin-bottom: 15px;
+            border: 1px solid rgba(56, 189, 248, 0.1);
+        }
+        .font-selector-box select {
+            width: 100%;
+            background: #1e293b;
+            color: white;
+            border: 1px solid var(--blue);
+            padding: 5px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 15px 0; }
+        .cell { 
+            width: 100px; height: 100px; background: #1e293b; border-radius: 18px; 
+            font-size: 3.5rem; font-weight: 900; display: flex; justify-content: center; 
+            align-items: center; cursor: pointer; transition: all 0.2s ease;
+            box-shadow: inset 0 -4px 0 rgba(0,0,0,0.4);
+            border: 1px solid rgba(255,255,255,0.05);
+            font-family: var(--current-font); /* تطبيق الخط المختار */
+        }
+        .cell:active { transform: scale(0.9); background: #334155; }
+        .x { color: var(--red); text-shadow: 0 0 15px var(--red); }
+        .o { color: var(--blue); text-shadow: 0 0 15px var(--blue); }
+
+        #result-overlay {
+            display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(5, 10, 24, 0.98); z-index: 100; border-radius: 30px;
+            flex-direction: column; justify-content: center; align-items: center;
+            animation: fadeIn 0.4s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+        
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            20% { transform: translate(-3px, 0px) rotate(-1deg); }
+            40% { transform: translate(3px, 2px) rotate(1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            80% { transform: translate(3px, 1px) rotate(-1deg); }
+            100% { transform: translate(1px, -2px) rotate(1deg); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container" id="main-container">
+    <div id="game-ui" style="display:none;">
+        <span class="rank-badge" id="rank-display">الرتبة: مبتدئ 🛡️</span>
+        <div class="timer-bar-container"><div id="timer-bar"></div></div>
+        <div class="scoreboard">
+            <div class="score-item"><span class="score-label">أنت (X)</span><span id="score-x" class="score-val" style="color:var(--red)">0</span></div>
+            <div class="score-item"><span class="score-label">تعادل</span><span id="score-draw" class="score-val">0</span></div>
+            <div class="score-item"><span class="score-label">الخصم (O)</span><span id="score-o" class="score-val" style="color:var(--blue)">0</span></div>
+        </div>
+    </div>
+
+    <div id="result-overlay">
+        <h2 id="result-text" style="font-size: 2.5rem; margin-bottom: 20px;"></h2>
+        <button class="btn btn-yellow" onclick="reset()">جولة أخرى 🔄</button>
+        <button class="btn btn-red" onclick="location.reload()">الرئيسية 🏠</button>
+    </div>
+
+    <div id="menu-screen" class="screen active">
+        <h1 style="color:var(--yellow); font-size: 2.2rem; margin-bottom: 5px;">X - O PRO</h1>
+        <p style="color: #94a3b8; margin-bottom: 15px;">تحدي الوقت والذكاء</p>
+        
+        <div class="font-selector-box">
+            <label style="font-size: 0.8rem; color: var(--blue); display: block; margin-bottom: 5px;">ستايل اللعب:</label>
+            <select id="font-picker" onchange="updateGameFont()">
+                <option value="'Segoe UI', sans-serif">كلاسيكي 📱</option>
+                <option value="'Chakra Petch', sans-serif">رقمي (سايبربانك) 🤖</option>
+                <option value="'Permanent Marker', cursive">رسم يدوي ✍️</option>
+                <option value="'Tajawal', sans-serif">خط عريض 🏗️</option>
+            </select>
+        </div>
+
+        <button class="btn btn-green" onclick="startGame('easy')">لعب سهل 🟢</button>
+        <button class="btn btn-purple" onclick="startGame('medium')">لعب متوسط 🟣</button>
+        <button class="btn btn-yellow" onclick="startGame('hard')">ذكاء خارق 🟡</button>
+        <button class="btn btn-red" onclick="startGame('pvp')">ضد صديق 👥</button>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <div id="status" style="color: var(--yellow); font-weight: bold; margin-bottom: 10px;">دورك الآن!</div>
+        <div class="grid">
+            <div class="cell" onclick="makePlay(0)"></div>
+            <div class="cell" onclick="makePlay(1)"></div>
+            <div class="cell" onclick="makePlay(2)"></div>
+            <div class="cell" onclick="makePlay(3)"></div>
+            <div class="cell" onclick="makePlay(4)"></div>
+            <div class="cell" onclick="makePlay(5)"></div>
+            <div class="cell" onclick="makePlay(6)"></div>
+            <div class="cell" onclick="makePlay(7)"></div>
+            <div class="cell" onclick="makePlay(8)"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let board = ["", "", "", "", "", "", "", "", ""];
+    let isLive = true;
+    let turn = "X";
+    let mode = "easy";
+    let scores = { X: 0, O: 0, draw: 0 };
+    let timerInterval;
+    let timeLeft = 100;
+
+    // وظيفة تحديث الخط
+    function updateGameFont() {
+        const selectedFont = document.getElementById('font-picker').value;
+        document.documentElement.style.setProperty('--current-font', selectedFont);
+    }
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playNote(freq, type, duration) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function startGame(m) {
+        mode = m;
+        document.getElementById('menu-screen').classList.remove('active');
+        document.getElementById('game-screen').classList.add('active');
+        document.getElementById('game-ui').style.display = 'block';
+        resetTimer();
+    }
+
+    function resetTimer() {
+        clearInterval(timerInterval);
+        timeLeft = 100;
+        document.getElementById('timer-bar').style.width = "100%";
+        document.getElementById('timer-bar').style.background = "var(--green)";
+        
+        timerInterval = setInterval(() => {
+            if (!isLive) return;
+            timeLeft -= 1.5; 
+            document.getElementById('timer-bar').style.width = timeLeft + "%";
+            if (timeLeft < 30) document.getElementById('timer-bar').style.background = "var(--red)";
+            if (timeLeft <= 0) {
+                clearInterval(timerInterval);
+                handleTimeout();
+            }
+        }, 100);
+    }
+
+    function handleTimeout() {
+        if (mode === 'pvp') {
+            turn = (turn === "X") ? "O" : "X";
+            document.getElementById('status').innerText = "انتهى الوقت! دور " + turn;
+            resetTimer();
+        } else if (turn === "X") {
+            isLive = false;
+            document.getElementById('status').innerText = "انتهى وقتك!";
+            setTimeout(aiPlay, 600);
+        }
+    }
+
+    function makePlay(i) {
+        if (board[i] || !isLive) return;
+        playNote(400, 'sine', 0.1);
+        executeMove(i, turn);
+        if (checkWinner(turn)) return;
+        if (!board.includes("")) { scores.draw++; updateScore(); showEnd("تعادل! 🤝"); return; }
+
+        if (mode !== 'pvp') {
+            isLive = false;
+            document.getElementById('status').innerText = "تفكير...";
+            setTimeout(aiPlay, 600);
+        } else {
+            turn = (turn === "X") ? "O" : "X";
+            document.getElementById('status').innerText = "دور " + turn;
+            resetTimer();
+        }
+    }
+
+    function executeMove(index, player) {
+        board[index] = player;
+        const cells = document.querySelectorAll('.cell');
+        cells[index].innerText = player;
+        cells[index].classList.add(player.toLowerCase());
+    }
+
+    function aiPlay() {
+        let move;
+        if (mode === "hard") move = minimax(board, "O").index;
+        else if (mode === "medium") {
+            if (Math.random() > 0.3) move = getBestMoveBasic("O") || getBestMoveBasic("X");
+            if (move === undefined || move === null) move = getRandomMove();
+        } else move = getRandomMove();
+        
+        if (move !== undefined && move !== null) {
+            playNote(300, 'sine', 0.1);
+            executeMove(move, "O");
+            if (!checkWinner("O")) { 
+                isLive = true; 
+                turn = "X"; 
+                document.getElementById('status').innerText = "دورك!"; 
+                resetTimer();
+            }
+        }
+    }
+
+    function checkWinner(p) {
+        const wins = [[0,1,2], [3,4,5], [6,7,8], [0,3,6], [1,4,7], [2,5,8], [0,4,8], [2,4,6]];
+        for (let c of wins) {
+            if (board[c[0]] === p && board[c[1]] === p && board[c[2]] === p) {
+                isLive = false;
+                scores[p]++;
+                updateScore();
+                updateRank();
+                if (p === "X") { 
+                    confetti(); 
+                    playNote(600, 'square', 0.3);
+                    showEnd("أسطورة! 🎉"); 
+                } else { 
+                    document.getElementById('main-container').style.animation = "shake 0.5s";
+                    playNote(150, 'sawtooth', 0.4);
+                    showEnd("هاردلك! 🤖"); 
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function updateRank() {
+        let rank = "مبتدئ 🛡️";
+        if (scores.X >= 10) rank = "ملك اللعبة 👑";
+        else if (scores.X >= 5) rank = "محترف ⚔️";
+        else if (scores.X >= 2) rank = "مقاتل ⚡";
+        document.getElementById('rank-display').innerText = "الرتبة: " + rank;
+    }
+
+    function showEnd(txt) {
+        clearInterval(timerInterval);
+        document.getElementById('result-text').innerText = txt;
+        document.getElementById('result-overlay').style.display = "flex";
+    }
+
+    function reset() {
+        board = ["", "", "", "", "", "", "", "", ""];
+        isLive = true; turn = "X";
+        document.getElementById('result-overlay').style.display = "none";
+        document.getElementById('main-container').style.animation = "";
+        document.getElementById('status').innerText = "بدأ التحدي!";
+        document.querySelectorAll('.cell').forEach(c => { c.innerText = ""; c.className = "cell"; });
+        resetTimer();
+    }
+
+    function getRandomMove() {
+        let empty = board.map((v, i) => v === "" ? i : null).filter(v => v !== null);
+        return empty[Math.floor(Math.random() * empty.length)];
+    }
+    function getBestMoveBasic(p) {
+        const wins = [[0,1,2], [3,4,5], [6,7,8], [0,3,6], [1,4,7], [2,5,8], [0,4,8], [2,4,6]];
+        for (let c of wins) {
+            let vals = c.map(idx => board[idx]);
+            if (vals.filter(v => v === p).length === 2 && vals.filter(v => v === "").length === 1) return c[vals.indexOf("")];
+        }
+        return null;
+    }
+    function minimax(b, p) {
+        let av = b.map((v, i) => v === "" ? i : null).filter(v => v !== null);
+        if (cw(b, "X")) return {score: -10};
+        if (cw(b, "O")) return {score: 10};
+        if (av.length === 0) return {score: 0};
+        let moves = [];
+        for (let i of av) {
+            let m = {index: i}; b[i] = p;
+            m.score = minimax(b, p === "O" ? "X" : "O").score;
+            b[i] = ""; moves.push(m);
+        }
+        let best;
+        if (p === "O") {
+            let bs = -1000;
+            for(let i=0; i<moves.length; i++) if(moves[i].score > bs) { bs = moves[i].score; best = i; }
+        } else {
+            let bs = 1000;
+            for(let i=0; i<moves.length; i++) if(moves[i].score < bs) { bs = moves[i].score; best = i; }
+        }
+        return moves[best];
+    }
+    function cw(b, p) {
+        const wins = [[0,1,2], [3,4,5], [6,7,8], [0,3,6], [1,4,7], [2,5,8], [0,4,8], [2,4,6]];
+        return wins.some(c => b[c[0]] === p && b[c[1]] === p && b[c[2]] === p);
+    }
+    function updateScore() {
+        document.getElementById('score-x').innerText = scores.X;
+        document.getElementById('score-o').innerText = scores.O;
+        document.getElementById('score-draw').innerText = scores.draw;
+    }
+</script>
+</body>
+</html>
